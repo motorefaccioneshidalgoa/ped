@@ -2,6 +2,8 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mis pedidos</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -30,6 +32,7 @@
   <h1>Mis pedidos</h1>
 
   <section id="acceso">
+    <label for="url">URL de tu hoja (termina en /exec)</label><input id="url" type="url">
     <label for="usuario">Usuario</label><input id="usuario" autocomplete="username">
     <label for="clave">Contraseña</label><input id="clave" type="password" autocomplete="current-password">
     <button id="entrar">Entrar</button>
@@ -94,6 +97,28 @@
 
 <script>
 const $ = id => document.getElementById(id);
+try { $('url').value = localStorage.getItem('url_pedidos') || ''; } catch (e) {}
+
+// Conexión con la hoja de cálculo
+async function llamar(fn, args) {
+  const url = $('url').value.trim();
+  if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url))
+    throw new Error('Pega la URL de tu aplicación web (termina en /exec).');
+  let d;
+  try {
+    d = await (await fetch(url, { method: 'POST', body: JSON.stringify({ fn: fn, args: args }) })).json();
+  } catch (e) {
+    throw new Error('No pude conectar. Revisa la URL y que el acceso sea "Cualquier usuario".');
+  }
+  if (!d.ok) throw new Error(d.error);
+  try { localStorage.setItem('url_pedidos', url); } catch (e) {}
+  return d.r;
+}
+const corredor = (bien, mal) => new Proxy({}, { get: (_, n) =>
+  n === 'withSuccessHandler' ? f => corredor(f, mal)
+  : n === 'withFailureHandler' ? f => corredor(bien, f)
+  : (...args) => llamar(n, args).then(bien, mal) });
+window.google = { script: { get run() { return corredor(); } } };
 let token, libro, filas = [], inicio = 0;
 
 const avisar = t => $('aviso').textContent = t;
