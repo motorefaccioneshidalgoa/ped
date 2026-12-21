@@ -90,6 +90,7 @@
         </details>
         <table><tbody id="partidas"></tbody></table>
         <p><strong id="total"></strong></p>
+        <button id="borrarTodo" class="suave">Borrar todo</button>
         <button id="preguardar" class="suave">Pre-guardar (seguir después)</button>
         <button id="guardarPedido">Terminar y guardar pedido</button>
         <div id="salida" hidden>
@@ -99,8 +100,6 @@
         <button id="ver" class="suave">Ver pedidos guardados</button>
         <details>
           <summary>Descargar en el Excel del proveedor</summary>
-          <label for="original">Lista original</label><input id="original" type="file" accept=".xlsx,.xlsm">
-          <label for="colCant">Columna de cantidades</label><input id="colCant" value="A" maxlength="3">
           <button id="descargar">Descargar</button>
         </details>
       </section>
@@ -251,7 +250,9 @@ $('guardar').onclick = () => {
       String(f[act] || '').trim(), String(f[eq] || '').trim()])
     .filter(x => x[0] && typeof x[2] === 'number');
   if (!productos.length) return avisar('No encontré productos con precio. Revisa la pestaña y las columnas.');
+  const original = $('archivo').files[0];
   servidor($('guardar'), r => {
+    archivoGuardado(nombre, original).catch(() => alert('La lista se guardó, pero este navegador no pudo conservar el Excel.'));
     mostrarListas(r);
     cargarPedido();
     avisar('Lista guardada: ' + productos.length + ' productos.');
@@ -439,14 +440,13 @@ $('guardarPedido').onclick = () => {
 // ---------- Descargar copia de la lista con cantidades ----------
 // Solo cambia las celdas de cantidad: fórmulas, formato y macros quedan igual
 $('descargar').onclick = async () => {
-  const f = $('original').files[0];
-  const col = $('colCant').value.trim().toUpperCase();
+  let f;
+  try { f = await archivoGuardado($('prov').value); } catch (e) {}
   let pedido = partidas;
   if (!pedido.length) {
     try { pedido = JSON.parse(localStorage.getItem('ultimo_' + llave)) || []; } catch (e) {}
   }
-  if (!f) return avisar('Elige la lista original del proveedor.');
-  if (!/^[A-Z]{1,3}$/.test(col)) return avisar('Escribe la letra de la columna.');
+  if (!f) return avisar('Sube una vez la lista de ' + $('prov').value + ' en Ajustes, en este equipo.');
   if (!pedido.length) return avisar('No hay piezas en el pedido.');
   const nombre = [$('prov').value, $('sucursal').value, new Date().toLocaleDateString('sv')].join('_');
   avisar('Preparando archivo...');
@@ -478,6 +478,12 @@ $('descargar').onclick = async () => {
       const c = String(hoja[k].v).trim().toUpperCase();
       if (faltan.has(c)) { cantidades.set(p.r + 1, faltan.get(c)); faltan.delete(c); }
     });
+
+    // Cantidades: columna "PEDIDO" si existe (Italika); si no, la A (Alessia)
+    const h0 = wb.Sheets[pestana];
+    const encPed = Object.keys(h0).find(k => k[0] !== '!' && XLSX.utils.decode_cell(k).r === filaEnc
+      && /^\s*pedido\s*$/i.test(h0[k].v));
+    const col = encPed ? encPed.replace(/\d+/g, '') : 'A';
 
     const zip = await JSZip.loadAsync(buf);
     const xml = async ruta => new DOMParser().parseFromString(await zip.file(ruta).async('string'), 'application/xml');
@@ -770,6 +776,33 @@ $('anexar').onclick = () => {
 $('sucursal').addEventListener('change', () => { $('pegaAviso').textContent = $('pegaCod').value = $('pegaCant').value = ''; });
 $('prov').addEventListener('change', () => { $('pegaAviso').textContent = $('pegaCod').value = $('pegaCant').value = ''; });
 
+// ---------- Borrar el pedido que se está armando ----------
+$('borrarTodo').onclick = () => {
+  if (!partidas.length) return avisar('El pedido ya está vacío.');
+  if (!confirm('¿Borrar las ' + partidas.length + ' piezas del pedido de ' + $('sucursal').value
+    + ' (' + $('prov').value + ')? No se puede deshacer.')) return;
+  partidas = [];
+  pintar(); ver();
+  borrador(true);
+};
+
+// ---------- Excel original guardado en este equipo ----------
+// Sin archivo: lo lee. Con archivo: lo guarda o reemplaza
+function archivoGuardado(proveedor, archivo) {
+  return new Promise((bien, mal) => {
+    const abrir = indexedDB.open('pedidos', 1);
+    abrir.onupgradeneeded = () => abrir.result.createObjectStore('listas');
+    abrir.onerror = () => mal(abrir.error);
+    abrir.onsuccess = () => {
+      const t = abrir.result.transaction('listas', archivo ? 'readwrite' : 'readonly');
+      const tienda = t.objectStore('listas');
+      const pide = archivo ? tienda.put(archivo, proveedor) : tienda.get(proveedor);
+      t.oncomplete = () => { abrir.result.close(); bien(pide.result); };
+      t.onerror = () => mal(t.error);
+    };
+  });
+}
+
 // ---------- Buscador ----------
 $('que').onkeydown = e => { if (e.key === 'Enter') $('buscar').click(); };
 $('buscar').onclick = () => {
@@ -853,15 +886,6 @@ $('respaldo').onclick = () => servidor($('respaldo'), r => {
   XLSX.writeFile(wb, 'respaldo_pedidos_' + new Date().toLocaleDateString('sv') + '.xlsx');
 }).respaldo(token);
 
-// Si la lista tiene columna PEDIDO (Italika), ahí van las cantidades
-$('original').onchange = async e => {
-  const f = e.target.files[0];
-  if (!f) return;
-  const wb = XLSX.read(await f.arrayBuffer());
-  const h = wb.Sheets[wb.SheetNames[0]];
-  const enc = Object.keys(h).find(k => k[0] !== '!' && /^\s*pedido\s*$/i.test(h[k].v));
-  $('colCant').value = enc ? enc.replace(/\d+/g, '') : 'A';
-};
 </script>
 </body>
 </html>
