@@ -21,9 +21,19 @@
   td{border-bottom:1px solid #cfd6de;padding:6px 4px;vertical-align:top}
   td button{margin:0;width:auto;padding:4px 10px}
   .alerta{color:#a15c00;font-weight:600}
+  .rojo{color:#c00000;font-weight:600}
+  .azul{color:#0550c8;font-weight:600}
+  textarea{width:100%;box-sizing:border-box}
   .repetido{background:#fff1c7}
   td input{width:70px;padding:4px}
   dialog{max-width:320px;border:3px solid #a15c00}
+  nav{display:flex;gap:6px;margin-bottom:12px}
+  nav button{margin:0;background:#fff;color:#16202a;border:1px solid #cfd6de}
+  nav button.activa{background:#16202a;color:#fff}
+  button.suave{background:#fff;color:#c8102e;border:1px solid #c8102e}
+  summary{cursor:pointer;margin-top:16px;font-weight:600}
+  #aviso{position:sticky;bottom:0;background:#fff3c4;padding:10px}
+  #aviso:empty{padding:0}
   [hidden]{display:none}
 </style>
 </head>
@@ -31,60 +41,103 @@
 <main>
   <h1>Mis pedidos</h1>
 
-  <section id="acceso">
+  <section id="conexion" hidden>
     <label for="url">URL de tu hoja (termina en /exec)</label><input id="url" type="url">
+    <button id="conectar">Conectar</button>
+  </section>
+
+  <section id="acceso" hidden>
     <label for="usuario">Usuario</label><input id="usuario" autocomplete="username">
     <label for="clave">Contraseña</label><input id="clave" type="password" autocomplete="current-password">
     <button id="entrar">Entrar</button>
+    <button id="otraUrl" class="suave">Cambiar URL de la hoja</button>
   </section>
 
   <div id="app" hidden>
+    <nav>
+      <button data-tab="tabPedido" class="activa">Pedido</button>
+      <button data-tab="tabEntrega">Entrega</button>
+      <button data-tab="tabBuscar">Buscar</button>
+      <button data-tab="tabAjustes">Ajustes</button>
+    </nav>
     <section>
       <label for="sucursal">Sucursal</label>
       <select id="sucursal"><option value="">Elige sucursal</option><option>APAN</option><option>TEPEAPULCO</option></select>
       <label for="prov">Proveedor</label><select id="prov"></select>
-      <div id="captura" hidden>
+    </section>
+
+    <div id="captura" hidden>
+      <section id="tabPedido">
         <label for="codigo">Código</label><input id="codigo" autocomplete="off">
         <p id="info"></p>
+        <div id="opciones" hidden>
+          <button id="descontinuar">Marcar como descontinuado</button>
+          <label for="nuevo">O cambiar por este código</label><input id="nuevo" autocomplete="off">
+          <button id="cambiar">Cambiar código</button>
+        </div>
+        <button id="quitarCambio" hidden>Quitar cambio guardado</button>
         <label for="cantidad">Cantidad</label><input id="cantidad" type="number" min="1" value="1">
         <button id="agregar">Agregar pieza</button>
         <table><tbody id="partidas"></tbody></table>
         <p><strong id="total"></strong></p>
-        <button id="guardarPedido">Guardar pedido</button>
-        <label for="original">Lista original del proveedor</label><input id="original" type="file" accept=".xlsx,.xlsm">
-        <label for="colCant">Columna donde van las cantidades</label><input id="colCant" value="A" maxlength="3">
-        <button id="descargar">Descargar lista con cantidades</button>
+        <button id="preguardar" class="suave">Pre-guardar (seguir después)</button>
+        <button id="guardarPedido">Terminar y guardar pedido</button>
+        <div id="salida" hidden>
+          <label for="lista">Lista (código y cantidad)</label><textarea id="lista" rows="10" readonly></textarea>
+          <button id="copiar">Copiar lista</button>
+        </div>
+        <button id="ver" class="suave">Ver pedidos guardados</button>
+        <details>
+          <summary>Descargar en el Excel del proveedor</summary>
+          <label for="original">Lista original</label><input id="original" type="file" accept=".xlsx,.xlsm">
+          <label for="colCant">Columna de cantidades</label><input id="colCant" value="A" maxlength="3">
+          <button id="descargar">Descargar</button>
+        </details>
+      </section>
 
-        <h2>Revisar entrega</h2>
+      <section id="tabEntrega" hidden>
         <label for="pdfs">PDF del proveedor</label><input id="pdfs" type="file" accept=".pdf" multiple>
         <button id="leer">Leer PDF</button>
         <div id="revision" hidden>
           <label for="cual">¿De qué pedido es?</label><select id="cual"></select>
           <table><tbody id="comparacion"></tbody></table>
           <p id="resumen"></p>
-          <button id="guardarEntrega">Guardar en historial</button>
+          <button id="guardarEntrega">Guardar y pasar faltantes al pedido</button>
         </div>
+      </section>
+    </div>
 
-        <h2>Importar pedido anterior</h2>
-        <label for="registro">Tu registro en Excel</label><input id="registro" type="file" accept=".xlsx,.xlsm">
-        <label for="mes">Pestaña</label><select id="mes"></select>
-        <label for="fecha">Fecha de ese pedido</label><input id="fecha" type="date">
-        <button id="importar">Importar</button>
-        <button id="respaldo">Descargar respaldo</button>
-      </div>
+    <section id="tabBuscar" hidden>
+      <label for="que">Código o nombre de la pieza</label><input id="que" autocomplete="off">
+      <button id="buscar">Buscar</button>
+      <div id="resultados"></div>
     </section>
-    <section>
-      <label for="proveedor">Nombre del proveedor</label><input id="proveedor" placeholder="Alessia">
-      <label for="archivo">Lista de precios (Excel)</label><input id="archivo" type="file" accept=".xlsx,.xlsm,.xls">
-      <div id="columnas" hidden>
-        <label for="pestana">Pestaña</label><select id="pestana"></select>
-        <label for="cod">Columna del código</label><select id="cod"></select>
-        <label for="des">Columna de la descripción</label><select id="des"></select>
-        <label for="pre">Columna del precio</label><select id="pre"></select>
-        <button id="guardar">Guardar lista</button>
-      </div>
-    </section>
-    <section><strong>Listas guardadas</strong><ul id="listas"></ul></section>
+
+    <div id="tabAjustes" hidden>
+      <section>
+        <h2>Subir lista de precios</h2>
+        <label for="proveedor">Nombre del proveedor</label><input id="proveedor" placeholder="Alessia">
+        <label for="archivo">Archivo de Excel</label><input id="archivo" type="file" accept=".xlsx,.xlsm,.xls">
+        <div id="columnas" hidden>
+          <label for="pestana">Pestaña</label><select id="pestana"></select>
+          <label for="cod">Columna del código</label><select id="cod"></select>
+          <label for="des">Columna de la descripción</label><select id="des"></select>
+          <label for="pre">Columna del precio</label><select id="pre"></select>
+          <button id="guardar">Guardar lista</button>
+        </div>
+        <ul id="listas"></ul>
+      </section>
+      <section>
+        <details>
+          <summary>Importar un pedido anterior</summary>
+          <label for="registro">Tu registro en Excel</label><input id="registro" type="file" accept=".xlsx,.xlsm">
+          <label for="mes">Pestaña</label><select id="mes"></select>
+          <label for="fecha">Fecha de ese pedido</label><input id="fecha" type="date">
+          <button id="importar">Importar</button>
+        </details>
+        <button id="respaldo" class="suave">Descargar respaldo</button>
+      </section>
+    </div>
   </div>
   <p id="aviso" role="status"></p>
   <dialog id="duplicado">
@@ -181,8 +234,11 @@ $('guardar').onclick = () => {
   const nombre = $('proveedor').value.trim();
   if (!nombre) return avisar('Escribe el nombre del proveedor.');
   const c = +$('cod').value, d = +$('des').value, p = +$('pre').value;
+  const columna = patron => (filas[inicio] || []).findIndex(x => patron.test(x));
+  const act = columna(/^\s*activo\s*$/i), eq = columna(/equivalente/i);
   const productos = filas.slice(inicio + 1)
-    .map(f => [String(f[c] || '').trim(), f[d] || '', f.crudo[p]])
+    .map(f => [String(f[c] || '').trim(), f[d] || '', f.crudo[p],
+      String(f[act] || '').trim(), String(f[eq] || '').trim()])
     .filter(x => x[0] && typeof x[2] === 'number');
   if (!productos.length) return avisar('No encontré productos con precio. Revisa la pestaña y las columnas.');
   servidor($('guardar'), r => {
@@ -193,14 +249,33 @@ $('guardar').onclick = () => {
 };
 
 // ---------- Pre-pedido ----------
-let datos = null, partidas = [], llave = '', turno = 0;
+let datos = null, partidas = [], llave = '', turno = 0, listaFinal = '';
 const dinero = n => Number(n).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
 const codigo = () => $('codigo').value.trim().toUpperCase();
 
-// El borrador se guarda en este equipo, separado por sucursal y proveedor
-function borrador() {
-  try { localStorage.setItem(llave, JSON.stringify(partidas)); } catch (e) {}
+// Pre-guardado: al instante en este equipo y enseguida en la hoja
+const esperas = {};
+function subirBorrador(k, suc, prv, copia, avisa) {
+  clearTimeout(esperas[k]);
+  google.script.run
+    .withSuccessHandler(() => {
+      try {
+        if (localStorage.getItem(k) === JSON.stringify(copia)) localStorage.removeItem(k);
+      } catch (e) {}
+      if (avisa) avisar('Pedido pre-guardado.');
+    })
+    .withFailureHandler(e => avisar('No se pre-guardó: ' + e.message))
+    .guardarBorrador(token, suc, prv, copia);
 }
+function borrador(ya) {
+  const k = llave, suc = $('sucursal').value, prv = $('prov').value;
+  const copia = JSON.parse(JSON.stringify(partidas.map(x => x.slice(0, 4))));
+  try { localStorage.setItem(k, JSON.stringify(copia)); } catch (e) {}
+  clearTimeout(esperas[k]);
+  if (ya) subirBorrador(k, suc, prv, copia, true);
+  else esperas[k] = setTimeout(() => subirBorrador(k, suc, prv, copia), 2000);
+}
+$('preguardar').onclick = () => { avisar('Pre-guardando...'); borrador(true); };
 
 function cargarPedido() {
   const s = $('sucursal').value, p = $('prov').value, mio = ++turno;
@@ -212,7 +287,13 @@ function cargarPedido() {
       if (mio !== turno) return;
       datos = r;
       llave = 'borrador_' + s + '_' + p;
-      try { partidas = JSON.parse(localStorage.getItem(llave)) || []; } catch (e) { partidas = []; }
+      let local = null; // cambios que no alcanzaron a subir
+      try { local = JSON.parse(localStorage.getItem(llave)); } catch (e) {}
+      partidas = local || r.borrador;
+      if (local) borrador();
+      $('salida').hidden = !listaFinal;
+      $('lista').value = listaFinal;
+      listaFinal = '';
       $('captura').hidden = false;
       $('revision').hidden = true;
       $('pdfs').value = '';
@@ -225,17 +306,55 @@ function cargarPedido() {
 }
 $('sucursal').onchange = $('prov').onchange = cargarPedido;
 
+function resolver(c) {
+  const notas = [], vistos = new Set();
+  let clase = '';
+  while (!vistos.has(c)) {
+    vistos.add(c);
+    const nuevo = datos.cambios[c], p = datos.productos[c];
+    if (nuevo === '') return { c: c, mal: true, clase: 'rojo', nota: c + ' está DESCONTINUADO.' };
+    if (nuevo) { notas.push(c + ' cambió a ' + nuevo + '.'); clase = 'azul'; c = nuevo; continue; }
+    if (p && /^no$/i.test(p[2])) {
+      if (p[3] && datos.productos[p[3]]) {
+        notas.push(c + ' no está activo, se pide el equivalente ' + p[3] + '.'); clase = 'azul'; c = p[3]; continue;
+      }
+      notas.push(c + ' NO ESTÁ ACTIVO.'); clase = 'rojo';
+    }
+    break;
+  }
+  return { c: c, prod: datos.productos[c], clase: clase, nota: notas.join(' ') };
+}
+
 function ver() {
-  const c = codigo(), prod = datos.productos[c];
+  const escrito = codigo(), x = resolver(escrito), c = x.c, prod = x.prod;
   const antes = datos.historial[c] || 0;
-  const ahora = (partidas.find(x => x[0] === c) || [0, 0, 0])[2];
-  $('info').textContent = !c ? '' : !prod ? 'Ese código no está en la lista.'
-    : prod[0] + ' | ' + dinero(prod[1])
+  const ahora = (partidas.find(y => y[0] === c) || [0, 0, 0])[2];
+  const detalle = !escrito || x.mal ? '' : !prod ? 'Ese código no está en la lista.'
+    : c + ' ' + prod[0] + ' | ' + dinero(prod[1])
       + (antes ? ' | Pediste ' + antes + ' en los últimos 2 meses' : '')
       + (datos.entregado[c] ? ' (entregadas: ' + datos.entregado[c] + ')' : '')
       + (ahora ? ' | Ya llevas ' + ahora + ' en este pedido' : '');
-  $('info').className = antes || ahora ? 'alerta' : '';
+  $('info').textContent = !escrito ? '' : x.nota + ' ' + detalle;
+  $('info').className = x.clase || (antes || ahora ? 'alerta' : '');
+  $('opciones').hidden = !escrito || x.mal || !(!prod || x.clase === 'rojo');
+  $('quitarCambio').hidden = datos.cambios[escrito] === undefined;
 }
+
+function cambio(nuevo, boton) {
+  const viejo = codigo();
+  servidor(boton, () => {
+    if (nuevo === null) delete datos.cambios[viejo]; else datos.cambios[viejo] = nuevo;
+    $('nuevo').value = '';
+    ver();
+  }).guardarCambio(token, $('prov').value, viejo, nuevo);
+}
+$('descontinuar').onclick = () => cambio('', $('descontinuar'));
+$('quitarCambio').onclick = () => cambio(null, $('quitarCambio'));
+$('cambiar').onclick = () => {
+  const n = $('nuevo').value.trim().toUpperCase();
+  if (!datos.productos[n] || n === codigo()) return avisar('El código nuevo debe estar en la lista.');
+  cambio(n, $('cambiar'));
+};
 $('codigo').oninput = ver;
 
 function pintar() {
@@ -260,9 +379,9 @@ function limpiar() {
 }
 let repetido = null;
 $('agregar').onclick = () => {
-  const c = codigo(), prod = datos.productos[c], n = Number($('cantidad').value);
-  if (!prod || !Number.isInteger(n) || n < 1) return avisar('Revisa el código y la cantidad.');
-  avisar('');
+  const x = resolver(codigo()), c = x.c, prod = x.prod, n = Number($('cantidad').value);
+  if (x.mal || !prod || !Number.isInteger(n) || n < 1) return avisar('Revisa el código y la cantidad.');
+  avisar(x.nota);
   repetido = partidas.find(x => x[0] === c);
   if (repetido) {
     const antes = datos.historial[c];
@@ -287,6 +406,8 @@ $('guardarPedido').onclick = () => {
   if (!partidas.length) return avisar('Agrega al menos una pieza.');
   const s = $('sucursal').value, p = $('prov').value;
   if (!confirm('¿Guardar el pedido de ' + s + ' para ' + p + '?')) return;
+  clearTimeout(esperas[llave]);
+  const final = partidas.map(x => x[0] + '\t' + x[2]).join('\n');
   const bloquear = v => $('sucursal').disabled = $('prov').disabled = $('agregar').disabled = v;
   bloquear(true);
   $('guardarPedido').disabled = true;
@@ -295,8 +416,11 @@ $('guardarPedido').onclick = () => {
     .withSuccessHandler(() => {
       bloquear(false); $('guardarPedido').disabled = false;
       try { localStorage.setItem('ultimo_' + llave, JSON.stringify(partidas)); } catch (e) {}
-      partidas = []; borrador(); cargarPedido();
-      alert('Pedido guardado.');
+      partidas = [];
+      try { localStorage.removeItem(llave); } catch (e) {}
+      listaFinal = final;
+      cargarPedido();
+      avisar('Pedido guardado.');
     })
     .withFailureHandler(e => { bloquear(false); $('guardarPedido').disabled = false; avisar(e.message); })
     .guardarPedido(token, s, p, partidas);
@@ -556,9 +680,88 @@ function comparar() {
 $('guardarEntrega').onclick = () => {
   if (!confirm('¿Ya revisaste las cantidades entregadas?')) return;
   servidor($('guardarEntrega'), () => {
-    cargarPedido();
-    alert('Entrega guardada en el historial.');
+    let anexados = 0;
+    const omitidos = [];
+    revisadas.forEach(y => {
+      const falta = y[2] - y[3];
+      if (falta <= 0) return;
+      const x = resolver(y[0]);
+      if (x.mal) return omitidos.push(y[0]);
+      const ya = partidas.find(z => z[0] === x.c);
+      if (ya) ya[2] += falta;
+      else partidas.push([x.c, x.prod ? x.prod[0] : y[1], falta, x.prod ? x.prod[1] : 0]);
+      anexados++;
+    });
+    if (anexados) borrador(true);
+    pintar();
+    $('revision').hidden = true;
+    $('pdfs').value = '';
+    alert('Entrega guardada. Faltantes anexados al pre-guardado: ' + anexados
+      + (omitidos.length ? '. Descontinuados sin anexar: ' + omitidos.join(', ') : ''));
   }).guardarEntrega(token, $('sucursal').value, $('prov').value, $('cual').value, revisadas);
+};
+
+// ---------- Pestañas ----------
+document.querySelectorAll('nav button').forEach(b => b.onclick = () =>
+  document.querySelectorAll('nav button').forEach(x => {
+    x.classList.toggle('activa', x === b);
+    $(x.dataset.tab).hidden = x !== b;
+  }));
+
+// ---------- Primero la URL, después el usuario ----------
+const urlValida = u => /^https:\/\/script\.google\.com\/.+\/exec$/.test(u);
+function capa(conURL) {
+  $('conexion').hidden = conURL;
+  $('acceso').hidden = !conURL;
+}
+capa(urlValida($('url').value.trim()));
+$('conectar').onclick = () => {
+  const u = $('url').value.trim();
+  if (!urlValida(u)) return avisar('Pega la URL que termina en /exec.');
+  $('url').value = u;
+  try { localStorage.setItem('url_pedidos', u); } catch (e) {}
+  avisar('');
+  capa(true);
+};
+$('otraUrl').onclick = () => capa(false);
+$('clave').onkeydown = e => { if (e.key === 'Enter') $('entrar').click(); };
+
+// ---------- Buscador ----------
+$('que').onkeydown = e => { if (e.key === 'Enter') $('buscar').click(); };
+$('buscar').onclick = () => {
+  const s = $('sucursal').value;
+  if (!s) return avisar('Elige la sucursal.');
+  servidor($('buscar'), r => {
+    $('resultados').replaceChildren(...r.map(x => {
+      const caja = document.createElement('p');
+      x.forEach((t, i) => {
+        const linea = document.createElement(i ? 'div' : 'strong');
+        linea.textContent = t;
+        caja.append(linea);
+      });
+      return caja;
+    }));
+    if (!r.length) $('resultados').textContent = 'No encontré esa pieza en los pedidos de ' + s + '.';
+  }).buscar(token, s, $('que').value);
+};
+$('sucursal').addEventListener('change', () => $('resultados').textContent = '');
+
+// ---------- Lista de pedidos ----------
+function mostrarLista(t) { $('lista').value = t; $('salida').hidden = false; }
+$('ver').onclick = () => {
+  const s = $('sucursal').value, p = $('prov').value;
+  servidor($('ver'), r => {
+    let fecha = '';
+    const t = r.Pedidos.slice(1).filter(f => f[1] === s && f[2] === p).reverse().map(f => {
+      const titulo = f[0] === fecha ? '' : '--- ' + (fecha = f[0]) + ' ---\n';
+      return titulo + f[3] + '\t' + f[5];
+    }).join('\n');
+    mostrarLista(t || 'Aún no hay pedidos guardados.');
+  }).respaldo(token);
+};
+$('copiar').onclick = () => {
+  $('lista').select();
+  navigator.clipboard.writeText($('lista').value).then(() => avisar('Lista copiada.'));
 };
 
 // ---------- Importar pedidos anteriores ----------
@@ -572,6 +775,7 @@ $('registro').onchange = async e => {
 
 $('importar').onclick = () => {
   const fecha = $('fecha').value, s = $('sucursal').value, p = $('prov').value;
+  if (!s || !p || $('captura').hidden) return avisar('Primero elige sucursal y proveedor.');
   if (!libroViejo || !fecha) return avisar('Elige el archivo, la pestaña y la fecha.');
   const m = XLSX.utils.sheet_to_json(libroViejo.Sheets[$('mes').value], { header: 1, defval: '' });
   let fila = -1, col = -1;
