@@ -34,6 +34,7 @@
   summary{cursor:pointer;margin-top:16px;font-weight:600}
   #aviso{position:sticky;bottom:0;background:#fff3c4;padding:10px}
   #aviso:empty{padding:0}
+  .columnas{display:grid;grid-template-columns:2fr 1fr;gap:8px}
   [hidden]{display:none}
 </style>
 </head>
@@ -78,6 +79,15 @@
         <button id="quitarCambio" hidden>Quitar cambio guardado</button>
         <label for="cantidad">Cantidad</label><input id="cantidad" type="number" min="1" value="1">
         <button id="agregar">Agregar pieza</button>
+        <details>
+          <summary>Pegar varias piezas</summary>
+          <div class="columnas">
+            <label>Códigos<textarea id="pegaCod" rows="8"></textarea></label>
+            <label>Cantidades<textarea id="pegaCant" rows="8"></textarea></label>
+          </div>
+          <button id="anexar">Anexar al pedido</button>
+          <p id="pegaAviso" class="alerta"></p>
+        </details>
         <table><tbody id="partidas"></tbody></table>
         <p><strong id="total"></strong></p>
         <button id="preguardar" class="suave">Pre-guardar (seguir después)</button>
@@ -725,6 +735,40 @@ $('conectar').onclick = () => {
 };
 $('otraUrl').onclick = () => capa(false);
 $('clave').onkeydown = e => { if (e.key === 'Enter') $('entrar').click(); };
+
+// ---------- Pegar varias piezas ----------
+$('anexar').onclick = () => {
+  const renglones = t => t.replace(/\r/g, '').replace(/\n+$/, '').split('\n');
+  const cods = renglones($('pegaCod').value), cants = renglones($('pegaCant').value);
+  const malos = [], notas = [];
+  let listos = 0, repetidos = 0;
+  cods.forEach((linea, i) => {
+    // También acepta las dos columnas pegadas juntas en la primera caja
+    const partes = linea.trim().split(/\s+/);
+    const escrito = (partes[0] || '').toUpperCase();
+    const cant = String(partes.length > 1 ? partes[1] : cants[i] || '').trim();
+    if (!escrito) return;
+    const x = resolver(escrito), n = Number(cant);
+    if (x.mal || !x.prod || !Number.isInteger(n) || n < 1) {
+      return malos.push([escrito, cant, x.mal ? 'descontinuado' : !x.prod ? 'no está en la lista' : 'revisa la cantidad']);
+    }
+    if (x.nota) notas.push(x.nota);
+    const ya = partidas.find(y => y[0] === x.c);
+    if (ya) { ya[2] += n; ya[4] = true; repetidos++; }
+    else partidas.push([x.c, x.prod[0], n, x.prod[1]]);
+    listos++;
+  });
+  if (listos) { borrador(); pintar(); }
+  // Lo que no entró se queda en las cajas para corregirlo
+  $('pegaCod').value = malos.map(m => m[0]).join('\n');
+  $('pegaCant').value = malos.map(m => m[1]).join('\n');
+  $('pegaAviso').textContent = 'Anexados: ' + listos + '.'
+    + (repetidos ? ' Repetidos sumados (en amarillo): ' + repetidos + '.' : '')
+    + (malos.length ? ' Sin anexar: ' + malos.map(m => m[0] + ' (' + m[2] + ')').join(', ') + '.' : '')
+    + (notas.length ? ' ' + notas.join(' ') : '');
+};
+$('sucursal').addEventListener('change', () => { $('pegaAviso').textContent = $('pegaCod').value = $('pegaCant').value = ''; });
+$('prov').addEventListener('change', () => { $('pegaAviso').textContent = $('pegaCod').value = $('pegaCant').value = ''; });
 
 // ---------- Buscador ----------
 $('que').onkeydown = e => { if (e.key === 'Enter') $('buscar').click(); };
