@@ -92,12 +92,20 @@
         <p><strong id="total"></strong></p>
         <button id="borrarTodo" class="suave">Borrar todo</button>
         <button id="preguardar" class="suave">Pre-guardar (seguir después)</button>
+        <label for="fechaPedido">Fecha del pedido</label><input id="fechaPedido" type="date">
+        <p id="editando" class="azul" hidden></p>
         <button id="guardarPedido">Terminar y guardar pedido</button>
         <div id="salida" hidden>
           <label for="lista">Lista (código y cantidad)</label><textarea id="lista" rows="10" readonly></textarea>
           <button id="copiar">Copiar lista</button>
         </div>
         <button id="ver" class="suave">Ver pedidos guardados</button>
+        <details id="editar">
+          <summary>Editar un pedido guardado</summary>
+          <select id="anterior"></select>
+          <button id="abrirPedido">Abrir para editar</button>
+          <button id="cancelarEdicion" class="suave" hidden>Cancelar edición</button>
+        </details>
         <details>
           <summary>Descargar en el Excel del proveedor</summary>
           <button id="descargar">Descargar</button>
@@ -138,8 +146,8 @@
       </section>
       <section>
         <details>
-          <summary>Importar un pedido anterior</summary>
-          <label for="registro">Tu registro en Excel</label><input id="registro" type="file" accept=".xlsx,.xlsm">
+          <summary>Registrar un pedido hecho en Excel</summary>
+          <label for="registro">Excel del pedido o registro</label><input id="registro" type="file" accept=".xlsx,.xlsm">
           <label for="mes">Pestaña</label><select id="mes"></select>
           <label for="fecha">Fecha de ese pedido</label><input id="fecha" type="date">
           <button id="importar">Importar</button>
@@ -266,25 +274,27 @@ const codigo = () => $('codigo').value.trim().toUpperCase();
 
 // Pre-guardado: al instante en este equipo y enseguida en la hoja
 const esperas = {};
-function subirBorrador(k, suc, prv, copia, avisa) {
+function subirBorrador(k, suc, prv, copia, id, avisa) {
+  const guardado = JSON.stringify({ p: copia, e: id });
   clearTimeout(esperas[k]);
   google.script.run
     .withSuccessHandler(() => {
       try {
-        if (localStorage.getItem(k) === JSON.stringify(copia)) localStorage.removeItem(k);
+        if (localStorage.getItem(k) === guardado) localStorage.removeItem(k);
       } catch (e) {}
       if (avisa) avisar('Pedido pre-guardado.');
     })
     .withFailureHandler(e => avisar('No se pre-guardó: ' + e.message))
-    .guardarBorrador(token, suc, prv, copia);
+    .guardarBorrador(token, suc, prv, copia, id);
 }
 function borrador(ya) {
   const k = llave, suc = $('sucursal').value, prv = $('prov').value;
   const copia = JSON.parse(JSON.stringify(partidas.map(x => x.slice(0, 4))));
-  try { localStorage.setItem(k, JSON.stringify(copia)); } catch (e) {}
+  const id = edita;
+  try { localStorage.setItem(k, JSON.stringify({ p: copia, e: id })); } catch (e) {}
   clearTimeout(esperas[k]);
-  if (ya) subirBorrador(k, suc, prv, copia, true);
-  else esperas[k] = setTimeout(() => subirBorrador(k, suc, prv, copia), 2000);
+  if (ya) subirBorrador(k, suc, prv, copia, id, true);
+  else esperas[k] = setTimeout(() => subirBorrador(k, suc, prv, copia, id), 2000);
 }
 $('preguardar').onclick = () => { avisar('Pre-guardando...'); borrador(true); };
 
@@ -300,7 +310,11 @@ function cargarPedido() {
       llave = 'borrador_' + s + '_' + p;
       let local = null; // cambios que no alcanzaron a subir
       try { local = JSON.parse(localStorage.getItem(llave)); } catch (e) {}
-      partidas = local || r.borrador;
+      if (Array.isArray(local)) local = { p: local, e: '' };
+      partidas = local ? local.p : r.borrador;
+      edita = local ? local.e : r.edita;
+      mostrarEdicion();
+      listarAnteriores();
       if (local) borrador();
       $('salida').hidden = !listaFinal;
       $('lista').value = listaFinal;
@@ -416,7 +430,10 @@ $('codigo').onkeydown = $('cantidad').onkeydown = e => { if (e.key === 'Enter') 
 $('guardarPedido').onclick = () => {
   if (!partidas.length) return avisar('Agrega al menos una pieza.');
   const s = $('sucursal').value, p = $('prov').value;
-  if (!confirm('¿Guardar el pedido de ' + s + ' para ' + p + '?')) return;
+  const fechaElegida = $('fechaPedido').value;
+  if (!fechaElegida) return avisar('Elige la fecha del pedido.');
+  if (!confirm((edita ? '¿Guardar los cambios del pedido de ' : '¿Guardar el pedido de ') + s + ' para ' + p
+    + ' con fecha ' + fechaElegida + '?')) return;
   clearTimeout(esperas[llave]);
   const final = partidas.map(x => x[0] + '\t' + x[2]).join('\n');
   const bloquear = v => $('sucursal').disabled = $('prov').disabled = $('agregar').disabled = v;
@@ -427,14 +444,15 @@ $('guardarPedido').onclick = () => {
     .withSuccessHandler(() => {
       bloquear(false); $('guardarPedido').disabled = false;
       try { localStorage.setItem('ultimo_' + llave, JSON.stringify(partidas)); } catch (e) {}
-      partidas = [];
+      partidas = []; edita = '';
       try { localStorage.removeItem(llave); } catch (e) {}
       listaFinal = final;
+      try { localStorage.setItem('fecha_' + llave, fechaElegida + 'T12:00:00'); } catch (e) {}
       cargarPedido();
       avisar('Pedido guardado.');
     })
     .withFailureHandler(e => { bloquear(false); $('guardarPedido').disabled = false; avisar(e.message); })
-    .guardarPedido(token, s, p, partidas);
+    .guardarPedido(token, s, p, partidas, fechaElegida, true, edita);
 };
 
 // ---------- Descargar copia de la lista con cantidades ----------
@@ -448,7 +466,12 @@ $('descargar').onclick = async () => {
   }
   if (!f) return avisar('Sube una vez la lista de ' + $('prov').value + ' en Ajustes, en este equipo.');
   if (!pedido.length) return avisar('No hay piezas en el pedido.');
-  const nombre = [$('prov').value, $('sucursal').value, new Date().toLocaleDateString('sv')].join('_');
+  let fecha = new Date(($('fechaPedido').value || new Date().toLocaleDateString('sv')) + 'T12:00:00');
+  if (!partidas.length) { // es el último pedido guardado: usa su fecha
+    try { fecha = new Date(localStorage.getItem('fecha_' + llave) || fecha); } catch (e) {}
+  }
+  const nombre = f.name.slice(0, f.name.lastIndexOf('.')) + ' ' + $('sucursal').value[0] + ' '
+    + fecha.toLocaleDateString('es-MX', { day: 'numeric', month: 'long' }).replace(' de ', ' ');
   avisar('Preparando archivo...');
   try {
     const buf = await f.arrayBuffer();
@@ -694,6 +717,7 @@ function comparar() {
 }
 
 $('guardarEntrega').onclick = () => {
+  if (edita) return avisar('Primero guarda o cancela el pedido que estás editando.');
   if (!confirm('¿Ya revisaste las cantidades entregadas?')) return;
   servidor($('guardarEntrega'), () => {
     let anexados = 0;
@@ -781,8 +805,8 @@ $('borrarTodo').onclick = () => {
   if (!partidas.length) return avisar('El pedido ya está vacío.');
   if (!confirm('¿Borrar las ' + partidas.length + ' piezas del pedido de ' + $('sucursal').value
     + ' (' + $('prov').value + ')? No se puede deshacer.')) return;
-  partidas = [];
-  pintar(); ver();
+  partidas = []; edita = '';
+  mostrarEdicion(); pintar(); ver();
   borrador(true);
 };
 
@@ -802,6 +826,43 @@ function archivoGuardado(proveedor, archivo) {
     };
   });
 }
+
+// ---------- Editar un pedido guardado ----------
+let edita = '', anteriores = {};
+function mostrarEdicion() {
+  const d = edita ? new Date(+edita) : new Date();
+  $('fechaPedido').value = d.toLocaleDateString('sv');
+  $('editando').hidden = $('cancelarEdicion').hidden = !edita;
+  $('editando').textContent = edita ? 'Editando el pedido del ' + d.toLocaleDateString('es-MX') : '';
+}
+// Solo se editan los pedidos sin entrega revisada
+function listarAnteriores() {
+  const s = $('sucursal').value, p = $('prov').value, mio = turno;
+  anteriores = {};
+  $('anterior').replaceChildren(new Option('Cargando...', ''));
+  google.script.run
+    .withSuccessHandler(r => {
+      if (mio !== turno) return;
+      anteriores = r;
+      $('anterior').replaceChildren(new Option('Elige el pedido', ''), ...Object.keys(r).sort((a, b) => b - a)
+        .map(id => new Option(new Date(+id).toLocaleDateString('es-MX') + ' (' + r[id].length + ' códigos)', id)));
+    })
+    .withFailureHandler(e => avisar(e.message))
+    .pendientes(token, s, p);
+}
+$('abrirPedido').onclick = () => {
+  const id = $('anterior').value;
+  if (!id) return avisar('Elige el pedido.');
+  if (partidas.length) return avisar('Primero termina o borra el pedido que estás armando.');
+  partidas = anteriores[id].map(x => [x[0], x[1], x[2], x[3] || 0]);
+  edita = id;
+  mostrarEdicion(); pintar(); borrador(true);
+};
+$('cancelarEdicion').onclick = () => {
+  if (!confirm('¿Cancelar la edición? El pedido guardado queda como estaba.')) return;
+  partidas = []; edita = '';
+  mostrarEdicion(); pintar(); borrador(true);
+};
 
 // ---------- Buscador ----------
 $('que').onkeydown = e => { if (e.key === 'Enter') $('buscar').click(); };
@@ -857,14 +918,19 @@ $('importar').onclick = () => {
   const m = XLSX.utils.sheet_to_json(libroViejo.Sheets[$('mes').value], { header: 1, defval: '' });
   let fila = -1, col = -1;
   m.some((f, i) => {
-    col = f.findIndex(c => /^\s*c[oó]digo\s*$/i.test(c));
+    col = f.findIndex(c => /^\s*(c[oó]digo|n[uú]mero)\s*$/i.test(c));
     if (col >= 0) fila = i;
     return col >= 0;
   });
   if (fila < 0) return avisar('Esa pestaña no tiene columna CODIGO.');
+  // Columna de cantidades: PEDIDO o CANTIDAD; en Alessia es la columna A
+  const esCant = c => /^\s*(pedido|cantidad)\s*$/i.test(c);
+  let cant = m[fila].findIndex((c, i) => i > col && esCant(c));
+  if (cant < 0) cant = m[fila].findIndex(esCant);
+  if (cant < 0) cant = col >= 2 ? 0 : col + 1;
   const suma = new Map();
   m.slice(fila + 1).forEach(f => {
-    const c = String(f[col] || '').trim().toUpperCase(), n = Number(f[col + 1]);
+    const c = String(f[col] || '').trim().toUpperCase(), n = Number(f[cant]);
     if (c && n > 0) suma.set(c, (suma.get(c) || 0) + n);
   });
   const lista = [...suma].map(([c, n]) => {
